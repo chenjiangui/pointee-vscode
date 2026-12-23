@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Add `pointee.copyQuickSelect` (off by default) to copy the element pointer on the click that selects it and exit Point Mode immediately, keeping Alt/Option+click exempt for measurements.
+
 ## 0.1.1
 
 - Copy screenshots directly to the system image clipboard by default, without writing image files.

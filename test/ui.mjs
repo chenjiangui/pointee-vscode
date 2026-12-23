@@ -25,13 +25,17 @@ try {
     await page.addStyleTag({ content: css });
     let screenshotRequests = 0;
     let screenshotResult = { destination: "clipboard" };
+    let deactivateRequests = 0;
+    let copyError = null;
     await page.exposeFunction("__testPointee", async raw => {
       const request = JSON.parse(raw);
       if (request.type === "SELECTION") selected = request.snapshot;
-      if (request.type === "COPY_TEXT") copied = request.text;
+      if (request.type === "COPY_TEXT" && !copyError) copied = request.text;
       if (request.type === "SCREENSHOT") screenshotRequests++;
+      if (request.type === "DEACTIVATE") deactivateRequests++;
       const result = request.type === "SCREENSHOT" ? screenshotResult : null;
-      await page.evaluate(({ id, result }) => globalThis.__pointeeVSCode.reply(id, result, null), { ...request, result });
+      const error = request.type === "COPY_TEXT" ? copyError : null;
+      await page.evaluate(({ id, result, error }) => globalThis.__pointeeVSCode.reply(id, result, error), { ...request, result, error });
     });
     await page.evaluate(`(${bridge})(${JSON.stringify({
       binding: "__testPointee",
@@ -93,8 +97,33 @@ try {
       assert.equal(await page.locator(pointer.selector).textContent(), await target.textContent(), `${name}: selector resolves the selected node`);
       await page.evaluate(() => globalThis.__pointeeVSCode.toggle(false));
     }
+    await page.evaluate(prefs => globalThis.__pointeeVSCode.preferences(prefs), { copyQuickSelect: "on" });
+    copied = "";
+    deactivateRequests = 0;
+    copyError = "Clipboard denied";
+    await page.evaluate(() => globalThis.__pointeeVSCode.toggle(true));
+    await page.locator("#target").click({ position: { x: 30, y: 30 } });
+    await page.waitForFunction(() => document.getElementById("pnt-toast")?.textContent.includes("Failed to copy"));
+    assert.equal(deactivateRequests, 0, `${name}: quick copy failure does not deactivate`);
+    assert.equal((await page.evaluate(() => globalThis.__pointeeVSCode.state())).active, true, `${name}: quick copy failure keeps Point Mode active`);
+
+    copyError = null;
+    copied = "";
+    await page.locator("#target").click({ position: { x: 30, y: 30 }, modifiers: ["Alt"] });
+    await page.waitForTimeout(100);
+    assert.equal(copied, "", `${name}: Alt+click skips quick copy`);
+    assert.equal(deactivateRequests, 0, `${name}: Alt+click does not deactivate`);
+    assert.equal((await page.evaluate(() => globalThis.__pointeeVSCode.state())).active, true, `${name}: Alt+click keeps Point Mode active`);
+
+    await page.locator("#target").click({ position: { x: 30, y: 30 } });
+    await page.waitForFunction(() => document.getElementById("pnt-toast")?.textContent.includes("Copied!"));
+    assert(copied.includes("Pro Plan"), `${name}: quick copy copies element pointer`);
+    assert.equal(deactivateRequests, 1, `${name}: quick copy sends DEACTIVATE`);
+    assert.equal((await page.evaluate(() => globalThis.__pointeeVSCode.state())).active, false, `${name}: quick copy exits Point Mode`);
+    assert.equal(await page.locator("#pnt-toolbar").count(), 0, `${name}: quick copy tears down toolbar`);
+
     assert.deepEqual(errors, [], `${name}: no runtime errors`);
     await page.close();
-    console.log(`PASS: ${name} selection, clipboard, inspector bounds, edit panel, teardown, screenshot, duplicate/empty IDs`);
+    console.log(`PASS: ${name} selection, clipboard, inspector bounds, edit panel, teardown, screenshot, duplicate/empty IDs, quick copy`);
   }
 } finally { await browser.close(); }

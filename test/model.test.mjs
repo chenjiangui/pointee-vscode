@@ -27,13 +27,15 @@ test("VS Code preferences map to upstream rosters without discarding false", () 
   const defaultPrefs = toPagePreferences((_key, fallback) => fallback);
   assert.equal(defaultPrefs.copySource, "on");
   assert.equal(defaultPrefs.copyStyles, "off");
+  assert.equal(defaultPrefs.copyQuickSelect, "off");
   assert.equal(defaultPrefs.redlineGuides, "on");
   const custom = toPagePreferences((key, fallback) => ({
-    copyFields: ["selector"], copyHtmlFallback: false, redlineGuides: false,
+    copyFields: ["selector"], copyHtmlFallback: false, copyQuickSelect: true, redlineGuides: false,
   }[key] ?? fallback));
   assert.equal(custom.copySource, "off");
   assert.equal(custom.copySelector, "on");
   assert.equal(custom.copyHtmlFallback, "off");
+  assert.equal(custom.copyQuickSelect, "on");
   assert.equal(custom.redlineGuides, "off");
   assert(DEFAULT_COPY_FIELDS.includes("source"));
 });

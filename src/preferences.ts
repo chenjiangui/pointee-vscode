@@ -7,6 +7,7 @@ export const DEFAULT_COPY_FIELDS = COPY_FIELDS.filter(field => !["layout", "styl
 
 export const DEFAULTS: Record<string, string | boolean> = {
   theme: "system", copyHtml: "root", copyDepth: "3", copyHtmlFallback: true, copyFence: true,
+  copyQuickSelect: false,
   redlineUnit: "px", redlinePrecision: "whole", redlinePillPlacement: "beside",
   redlineGuides: true, redlineQuietOverlay: false, redlineZeroPills: true,
   editGroups: "standard", editTokenControls: "both", editDeepShaderCapture: false,

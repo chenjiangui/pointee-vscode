@@ -8,8 +8,13 @@ const content = await read("vendor/pointee/content.js");
 const ast = ts.createSourceFile("content.js", content, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 const functions = new Map();
 let ownRoots;
+let copyPrefsObject;
 function visit(node) {
   if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "COPY_PREFS"
+    && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
+    copyPrefsObject = node.initializer;
+  }
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "OUR_ROOTS"
     && node.initializer && ts.isArrayLiteralExpression(node.initializer)) {
     ownRoots = node.initializer.elements.map(element => {
@@ -52,17 +57,45 @@ replaceFunction("copyScreenshot", `async function copyScreenshot(el, btnEl) {
     showToast("Failed to capture: " + error.message, true);
   }
 }`);
+if (!copyPrefsObject) throw new Error("Upstream hook missing: COPY_PREFS");
+edits.push({
+  start: copyPrefsObject.end - 1,
+  end: copyPrefsObject.end - 1,
+  source: `    copyQuickSelect: ["off", "on"],\n  `,
+});
 replaceFunction("copyElement", `async function copyElement(el, btnEl) {
   try {
     commitEditGesture();
     const info = editedElements().length ? buildEditsBlock() : buildElementInfo(el);
-    if (!info) { resetButton(btnEl); showToast(EMPTY_PAYLOAD_NOTE, true); return; }
+    if (!info) { resetButton(btnEl); showToast(EMPTY_PAYLOAD_NOTE, true); return false; }
     await navigator.clipboard.writeText(info);
     setButtonSuccess(btnEl, "Copied!");
+    return true;
   } catch (error) {
     resetButton(btnEl);
     showToast("Failed to copy: " + error.message, true);
+    return false;
   }
+}
+
+let quickCopyPending = false;
+
+async function quickCopyAndExit(el) {
+  if (quickCopyPending) return;
+  quickCopyPending = true;
+  const btnEl = toolbarEl?.querySelector('[data-action="copy"]');
+  let copied = false;
+  try {
+    copied = await copyElement(el, btnEl);
+  } catch {
+    copied = false;
+  }
+  quickCopyPending = false;
+  if (!copied) return;
+  if (!probeActive || editing || selectedElement !== el) return;
+  chrome.runtime.sendMessage({ type: "DEACTIVATE" });
+  deactivate();
+  showToast("Copied!");
 }`);
 // The original selector builder does not escape utility classes or mixed-tag sibling indices.
 replaceFunction("buildSelector", `function buildSelector(el) {
@@ -98,7 +131,51 @@ replaceFunction("toProjectPath", `function toProjectPath(path) {
   return match ? normalized.slice(match.index + 1) : path;
 }`);
 replaceFunction("getPageString", `function getPageString() { return location.href; }`);
-for (const name of ["onClick", "selectParent", "deselectElement"]) {
+replaceFunction("onClick", `function onClick(e) {
+  if (!probeActive) return;
+
+  if (toolbarEl && toolbarEl.contains(e.target)) return;
+  if (labelEl && labelEl.contains(e.target)) return;
+  if (settingsButtonEl && settingsButtonEl.contains(e.target)) return;
+  if (toastEl && toastEl.contains(e.target)) return;
+  if (editPanelEl && editPanelEl.contains(e.target)) return;
+  if (editPopoverEl && editPopoverEl.contains(e.target)) return;
+  if (rungListEl && rungListEl.contains(e.target)) return;
+  if (textEditorEl && textEditorEl.contains(e.target)) return;
+
+  e.preventDefault();
+  e.stopImmediatePropagation();
+
+  if (quickCopyPending) return;
+  if (editing) return;
+
+  const target = getTargetElement(e);
+  if (!target) return;
+
+  if (selectedElement) {
+    deselectElement();
+  }
+
+  selectedElement = target;
+  hoveredElement = target;
+  updateOverlay(target);
+
+  if (overlayContainer) {
+    overlayContainer.classList.add("pnt-selected");
+  }
+
+  showToolbar(target);
+
+  if (e.altKey) {
+    startRedline();
+    pointee.changed();
+    return;
+  }
+
+  pointee.changed();
+  if (copyPrefs.copyQuickSelect === "on") quickCopyAndExit(target);
+}`);
+for (const name of ["selectParent", "deselectElement"]) {
   appendFunction(name, "\npointee.changed();\n");
 }
 const outer = ast.statements.find(ts.isExpressionStatement)?.expression;

@@ -2,7 +2,7 @@
   "name": "pointee-vscode",
   "displayName": "Pointee for VS Code",
   "description": "Pick elements in VS Code's integrated browser and share source pointers, live edits, and screenshots with any AI agent.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "pointee-vscode",
   "license": "MIT",
   "homepage": "https://github.com/chenjiangui/pointee-vscode#readme",
@@ -283,6 +283,11 @@
           "type": "boolean",
           "default": true,
           "description": "Wrap copied pointers in a Markdown code fence."
+        },
+        "pointee.copyQuickSelect": {
+          "type": "boolean",
+          "default": false,
+          "description": "Copy the element pointer on the click that selects it, then exit Point Mode. Alt/Option+click remains exempt for measurements."
         },
         "pointee.redlineUnit": {
           "type": "string",
